@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "recursiveai-os"
-version = "0.2.0"
+version = "0.3.0"
 description = "Governed task-scoped AI research evidence workbench"
 requires-python = ">=3.11"
 dependencies = []
@@ -12,6 +12,7 @@ dependencies = []
 [project.scripts]
 recursiveai = "recursiveai.__main__:main"
 recursiveai-research = "recursiveai.research_cli:main"
+recursiveai-rsi-study = "recursiveai.rsi_study:main"
 
 [tool.setuptools.packages.find]
 include = ["recursiveai*"]

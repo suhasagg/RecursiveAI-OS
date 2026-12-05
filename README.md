@@ -6,7 +6,32 @@
 
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB)](https://www.python.org/) [![Runtime](https://img.shields.io/badge/Runtime-Standard%20Library-0F766E)](#technology-stack) [![CI](https://github.com/suhasagg/RecursiveAI-OS/actions/workflows/ci.yml/badge.svg)](https://github.com/suhasagg/RecursiveAI-OS/actions/workflows/ci.yml) [![Scope](https://img.shields.io/badge/Scope-Research%20Reference-F59E0B)](#scope-and-capability-matrix)
 
-> **Current scope:** v0.2 adds bounded experiment sweeps, a local evidence graph, optional live LLM evidence summaries and a fixed model–harness comparison. The synthetic task remains 20 public support tickets. Autonomous recursive self-improvement, automatic code changes, model training, deployment and protected real-world benchmarks are not implemented. The name expresses the research theme, not an established capability.
+> **Current scope:** v0.3 adds an offline measurement-only RSI study; v0.2 adds bounded experiment sweeps, a local evidence graph, optional live LLM evidence summaries and a fixed model–harness comparison. The synthetic task remains 20 public support tickets. Autonomous recursive self-improvement, automatic code changes, model training, deployment and protected real-world benchmarks are not implemented. The name expresses the research theme, not an established capability.
+
+## RSI measurement study (v0.3)
+
+![Offline RSI measurement study](docs/visuals/12-rsi-measurement.svg)
+
+The new offline module illustrates the distinction between task-level gain and a
+change in gain using fixed, authored toy traces. It automatically computes
+paired descriptive statistics, checks equal budgets, and emits a reproducible
+JSON evidence envelope. It does not generate, train or improve any AI system.
+
+| Scenario | Interpretation |
+| --- | --- |
+| flat | Positive task gains do not imply increasing improvement ability |
+| rising | Hypothetical larger second gains |
+| falling | Hypothetical smaller second gains |
+| unequal-budget | Comparison withheld because resources are unmatched |
+
+```bash
+python -m recursiveai.rsi_study replay --scenario rising > study.json
+python -m recursiveai.rsi_study verify study.json
+```
+
+See [measurement system design](docs/RSI_MEASUREMENT.md) for architecture,
+report integrity, CLI and test coverage. This is an explicitly synthetic
+educational study, not an autonomous recursive self-improvement engine.
 
 ## Research extensions (v0.2)
 
@@ -18,7 +43,7 @@
 | GraphRAG research memory | Typed evidence graph, lexical seeds, bounded multi-hop expansion, context digest, optional LLM summary with source IDs |
 | Model–harness research | Fixed one- or two-model by one- or two-instruction comparison; descriptive scoring only, not co-evolution |
 | Live LLM integration | OpenAI Responses API, explicit network consent, environment key, no tools, bounded requests |
-| Autonomous recursive self-improvement | Not implemented or demonstrated |
+| Autonomous recursive self-improvement | Not implemented or demonstrated; measurement-only synthetic study available |
 
 ```bash
 python -m recursiveai.research_cli --db research.db sweep
@@ -579,6 +604,7 @@ All graphics are repository-local SVG files, designed to be readable on GitHub w
 | [Original metrics](docs/metrics.svg) | Evidence metrics |
 | [Original trust](docs/trust.svg) | Storage and audit |
 | [Research extensions](docs/visuals/11-research-extensions.svg) | Bounded experiments, graph retrieval and live model comparison |
+| [RSI measurement](docs/visuals/12-rsi-measurement.svg) | Offline synthetic trace replay and interpretation |
 
 ## 19. Limitations and responsible interpretation
 

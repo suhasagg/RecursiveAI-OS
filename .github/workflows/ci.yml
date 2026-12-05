@@ -24,3 +24,7 @@ jobs:
           python -m recursiveai.research_cli --db /tmp/research.db sweep
           python -m recursiveai.research_cli --db /tmp/research.db graph "normalized billing"
           python -m recursiveai --db /tmp/research.db verify
+
+      - run: |
+          python -m recursiveai.rsi_study replay --scenario rising > /tmp/rsi-study.json
+          python -m recursiveai.rsi_study verify /tmp/rsi-study.json
