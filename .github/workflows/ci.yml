@@ -19,3 +19,8 @@ jobs:
           python -m recursiveai --db /tmp/research.db init
           python -m recursiveai --db /tmp/research.db run --variant normalized
           python -m recursiveai --db /tmp/research.db verify
+
+      - run: |
+          python -m recursiveai.research_cli --db /tmp/research.db sweep
+          python -m recursiveai.research_cli --db /tmp/research.db graph "normalized billing"
+          python -m recursiveai --db /tmp/research.db verify

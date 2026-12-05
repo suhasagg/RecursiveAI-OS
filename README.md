@@ -6,7 +6,34 @@
 
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB)](https://www.python.org/) [![Runtime](https://img.shields.io/badge/Runtime-Standard%20Library-0F766E)](#technology-stack) [![CI](https://github.com/suhasagg/RecursiveAI-OS/actions/workflows/ci.yml/badge.svg)](https://github.com/suhasagg/RecursiveAI-OS/actions/workflows/ci.yml) [![Scope](https://img.shields.io/badge/Scope-Research%20Reference-F59E0B)](#scope-and-capability-matrix)
 
-> **Current scope:** v0.1.0 is a local, operator-driven research evidence workbench. The executable experiment compares predefined classifiers on 20 synthetic support tickets. It does not implement an LLM agent, autonomous recursive self-improvement, automatic code changes, model training, automatic deployment or a protected real-world benchmark. The name expresses the research theme, not an established capability.
+> **Current scope:** v0.2 adds bounded experiment sweeps, a local evidence graph, optional live LLM evidence summaries and a fixed model–harness comparison. The synthetic task remains 20 public support tickets. Autonomous recursive self-improvement, automatic code changes, model training, deployment and protected real-world benchmarks are not implemented. The name expresses the research theme, not an established capability.
+
+## Research extensions (v0.2)
+
+![Research extensions architecture](docs/visuals/11-research-extensions.svg)
+
+| Feature | Current implementation |
+| --- | --- |
+| Bounded research experiments | Operator-invoked sweep of at most three predefined variants; persists evidence; no automatic approval |
+| GraphRAG research memory | Typed evidence graph, lexical seeds, bounded multi-hop expansion, context digest, optional LLM summary with source IDs |
+| Model–harness research | Fixed one- or two-model by one- or two-instruction comparison; descriptive scoring only, not co-evolution |
+| Live LLM integration | OpenAI Responses API, explicit network consent, environment key, no tools, bounded requests |
+| Autonomous recursive self-improvement | Not implemented or demonstrated |
+
+```bash
+python -m recursiveai.research_cli --db research.db sweep
+python -m recursiveai.research_cli --db research.db graph "normalized billing"
+# Set OPENAI_API_KEY securely in your environment, then select a model you can access:
+python -m recursiveai.research_cli --db research.db graph "normalized billing" --model YOUR_MODEL --allow-network
+python -m recursiveai.research_cli matrix --models YOUR_MODEL_A YOUR_MODEL_B --allow-network
+```
+
+The graph and matrix extensions return JSON reports. The core registry retains
+the fixed sweep experiments. Live provider outputs are unverified until executed
+with a configured API key; generated summaries require human review. The
+original architecture diagrams below describe the offline core; the new diagram
+describes the added opt-in paths. See [research extensions design](docs/RESEARCH_EXTENSIONS.md)
+for data model, budgets, interfaces, privacy, testing and limitations.
 
 ## Table of contents
 
@@ -74,7 +101,7 @@ A successful run is an observation about a particular classifier and dataset, no
 | Audit | Hash-linked events and materialized state comparison | No external immutable anchor |
 | User interface | Read-only HTML and JSON | No public web application |
 | Testing | Nine unit/integration cases and configured CI | Check CI for execution status |
-| GraphRAG, vector databases, multi-agent orchestration | Not implemented | No external integration claims |
+| GraphRAG evidence memory | Local property graph with optional LLM summarization | No vector DB or multi-agent orchestration |
 | Model training, architecture search, self-modification | Not implemented | No autonomous recursive loop |
 
 ## 3. System architecture
@@ -101,7 +128,7 @@ The implemented platform is a modular Python application rather than a distribut
 
 The CLI imports the registry and dashboard. The registry calls the evaluation functions. Evaluation invokes the classifier and dataset catalog. The dashboard queries the registry snapshot. The classifier does not invoke the registry, mutate source code, access network services or launch subprocesses.
 
-The architecture deliberately uses a small local implementation. It has no Kafka, Kubernetes, Temporal, LangGraph, distributed workers, cloud secrets or external model providers. The diagrams describe what the code actually does.
+The offline core deliberately uses a small local implementation. It has no Kafka, Kubernetes, Temporal, LangGraph or distributed workers. The optional research extension provides a text-only external model adapter with explicit network permission. The original diagrams describe the offline core.
 
 ### 3.4 Nonfunctional design targets
 
@@ -119,7 +146,7 @@ The architecture deliberately uses a small local implementation. It has no Kafka
 
 ### 4.1 Operator interface — [__main__.py](recursiveai/__main__.py)
 
-The command-line entrypoint uses argparse to enforce known commands and variant values. It creates the local registry, dispatches to methods, emits JSON and returns an exit status. The process sets umask 077 for newly created files. Existing filesystem permissions are not automatically repaired.
+The command-line entrypoint uses argparse to enforce known commands and variant values. It creates the local registry, dispatches to methods, emits JSON and returns an exit status. The core process sets umask 077 for newly created files. Existing filesystem permissions are not automatically repaired.
 
 ### 4.2 Task catalog — [catalog.py](recursiveai/catalog.py)
 
@@ -189,7 +216,7 @@ sequenceDiagram
 - **Active** is a separate singleton pointer, not an experiment status.
 - **Rollback** clears the active pointer; it does not erase approval or restore a previous active selection.
 
-No automatic iteration follows approval. Every run is an independent operator command against the same fixed baseline.
+No automatic iteration follows approval. Each core run uses the same fixed baseline; the explicit sweep command can invoke up to three independent core runs.
 
 ## 6. Evaluation system design
 
@@ -402,7 +429,7 @@ The local operating-system user, source checkout, Python runtime and filesystem 
 | Secret leakage | No required keys or provider calls | Operator reasons may contain sensitive text |
 | Public benchmark overfitting | Explicit limitations in documentation | Fixture is not protected |
 
-The HTTP responses use Cache-Control no-store, X-Content-Type-Options nosniff and a restrictive Content-Security-Policy. No secret manager or cloud credentials are required. Keep the repository and database separate from sensitive or proprietary research.
+The HTTP responses use Cache-Control no-store, X-Content-Type-Options nosniff and a restrictive Content-Security-Policy. No secret manager or cloud credentials are required for the offline core. Live research commands require an API key and explicit network permission. Keep the repository and database separate from sensitive or proprietary research.
 
 See [SECURITY.md](SECURITY.md) for responsible vulnerability reporting.
 
@@ -436,7 +463,7 @@ The application is synchronous and intentionally small. It has no scheduler, wor
 
 ![Verification architecture](docs/visuals/08-verification.svg)
 
-Nine test cases cover unknown variants, reproducibility, policy pass/fail, bootstrap behavior, approval and rollback, rejection and duplicate review, audit tampering, evidence tampering and HTML escaping. GitHub Actions configures Python 3.11 and 3.12 jobs with unit tests, compile checks and a CLI smoke sequence.
+Nine original core test cases cover unknown variants, reproducibility, policy pass/fail, bootstrap behavior, approval and rollback, rejection and duplicate review, audit tampering, evidence tampering and HTML escaping. GitHub Actions configures Python 3.11 and 3.12 jobs with unit tests, compile checks and a CLI smoke sequence.
 
 ```bash
 python -m unittest discover -s tests -v
@@ -486,7 +513,9 @@ An approval may be refused if the source or evidence changed or if the policy fa
 | Persistence | sqlite3 with WAL |
 | Identifiers | UUID |
 | Dashboard | http.server, HTML and CSS |
-| Tests | unittest, tempfile |
+| Tests | unittest, tempfile, unittest.mock |
+| Optional live LLM | OpenAI Responses API over urllib |
+| Evidence graph | Python adjacency sets, lexical retrieval |
 | Build | setuptools, pyproject.toml |
 | Packaging | Docker, non-root runtime |
 | CI | GitHub Actions |
@@ -549,10 +578,11 @@ All graphics are repository-local SVG files, designed to be readable on GitHub w
 | [Original lifecycle](docs/lifecycle.svg) | Experiment workflow |
 | [Original metrics](docs/metrics.svg) | Evidence metrics |
 | [Original trust](docs/trust.svg) | Storage and audit |
+| [Research extensions](docs/visuals/11-research-extensions.svg) | Bounded experiments, graph retrieval and live model comparison |
 
 ## 19. Limitations and responsible interpretation
 
-RecursiveAI OS is a research-themed local reference implementation. It does not have an AI researcher, meta-agent, model provider, learned optimization policy, autonomous feedback cycle, GraphRAG system or self-modifying code. It does not claim genuine recursive self-improvement. For more context on research limitations, read [RESEARCH.md](docs/RESEARCH.md).
+RecursiveAI OS is a research-themed local reference implementation. It includes a local evidence graph and opt-in text-only model provider. It does not have an autonomous AI researcher, meta-agent, learned optimization policy, autonomous feedback cycle or self-modifying code. It does not claim genuine recursive self-improvement. For more context on research limitations, read [RESEARCH.md](docs/RESEARCH.md).
 
 Potential engineering hardening includes clearer database migration tooling, authenticated reviewer identities, externally anchored audit checkpoints, improved error handling, backup tooling, dashboard pagination and test coverage. Such changes would require separate implementation and validation. They are not current capabilities.
 
