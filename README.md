@@ -1,112 +1,564 @@
 # RecursiveAI OS
 
-**A governed experimental workbench for measuring AI-agent changes, with protected evaluation, versioned research evidence and human-controlled releases.**
+**Governed AI research evidence platform · Reproducible evaluation · Human-controlled selection · Auditable experiment history**
 
-![Architecture](docs/architecture.svg)
+![RecursiveAI OS platform architecture](docs/visuals/01-platform-map.svg)
 
-> Research software, not a demonstration of recursively increasing intelligence. The executable reference experiment is intentionally limited to synthetic support-ticket classification. No model training, arbitrary code execution, autonomous self-modification, automatic deployment, or frontier-model improvement is implemented.
+[![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB)](https://www.python.org/) [![Runtime](https://img.shields.io/badge/Runtime-Standard%20Library-0F766E)](#technology-stack) [![CI](https://github.com/suhasagg/RecursiveAI-OS/actions/workflows/ci.yml/badge.svg)](https://github.com/suhasagg/RecursiveAI-OS/actions/workflows/ci.yml) [![Scope](https://img.shields.io/badge/Scope-Research%20Reference-F59E0B)](#scope-and-capability-matrix)
 
-## Why this project exists
+> **Current scope:** v0.1.0 is a local, operator-driven research evidence workbench. The executable experiment compares predefined classifiers on 20 synthetic support tickets. It does not implement an LLM agent, autonomous recursive self-improvement, automatic code changes, model training, automatic deployment or a protected real-world benchmark. The name expresses the research theme, not an established capability.
 
-Agent improvement and improvement of the improvement process are different hypotheses. A rising task score does not establish recursive self-improvement. This repository makes experimental evidence, cost accounting, reproducibility, and review first-class objects. The design draws on the December 3, 2026 preprint [Waiting for Gödel](https://arxiv.org/abs/2612.06167), [Recursive Harness Self-Improvement](https://arxiv.org/abs/2607.15524), and [Recursive self-improvement of AI research agents](https://arxiv.org/abs/2609.26457). It is an independent reference implementation, not a replication of those papers.
+## Table of contents
 
-## Quick start
+1. [Vision and scientific motivation](#1-vision-and-scientific-motivation)
+2. [Scope and capability matrix](#scope-and-capability-matrix)
+3. [System architecture](#3-system-architecture)
+4. [Component deep dive](#4-component-deep-dive)
+5. [Experiment lifecycle](#5-experiment-lifecycle)
+6. [Evaluation system design](#6-evaluation-system-design)
+7. [Evidence storage and data model](#7-evidence-storage-and-data-model)
+8. [Human review and governance](#8-human-review-and-governance)
+9. [Transaction and failure handling](#9-transaction-and-failure-handling)
+10. [API and CLI contracts](#10-api-and-cli-contracts)
+11. [Dashboard design](#11-dashboard-design)
+12. [Security architecture](#12-security-architecture)
+13. [Deployment and operations](#13-deployment-and-operations)
+14. [Testing and scientific validity](#14-testing-and-scientific-validity)
+15. [Quick start](#15-quick-start)
+16. [Technology stack](#technology-stack)
+17. [Repository structure](#17-repository-structure)
+18. [Architecture gallery](#18-architecture-gallery)
+19. [Limitations and responsible interpretation](#19-limitations-and-responsible-interpretation)
 
-Requires Python 3.11 or newer; no external dependencies or API keys.
+## 1. Vision and scientific motivation
+
+AI systems are increasingly used to support software engineering, evaluation and scientific research. The central research question behind recursive self-improvement is whether a system can become more effective at improving AI itself. This is a different proposition from a static system performing better on a task after a developer changes its configuration.
+
+RecursiveAI OS focuses on the supporting research infrastructure: experimental provenance, comparable evidence, explicit review and reproducibility. It supplies a bounded reference that demonstrates how a research result can be generated, inspected, preserved, verified and revoked without treating a higher benchmark score as proof of recursive intelligence.
+
+Three levels must remain distinct:
+
+| Level | Question | Current repository |
+| --- | --- | --- |
+| Task-level improvement | Does a predefined variant outperform a fixed baseline on a specified task? | Demonstrated through an executable synthetic fixture |
+| Improvement-process effectiveness | Does a research process itself become more effective? | Not measured |
+| Sustained recursive improvement | Does an AI repeatedly become better at improving AI? | Not implemented or demonstrated |
+
+A successful run is an observation about a particular classifier and dataset, not evidence of general intelligence. The research infrastructure is intended to make this distinction explicit.
+
+![Research boundaries](docs/visuals/09-research-boundary.svg)
+
+### Design principles
+
+- Evidence over claims: record configuration, source and dataset identity alongside measured outcomes.
+- Deterministic comparisons: evaluate the same labeled examples for both variants.
+- Human decision authority: no result becomes active solely because it passes a numerical gate.
+- Separation of duties at the code-module level: evaluation and policy logic are not candidate inputs.
+- Preserve negative outcomes: rejected and rolled-back results remain available.
+- Minimal operational surface: local Python, SQLite, no credentials and no external execution.
+- Honest reporting: no fabricated benchmark figures or claims of frontier-model research.
+
+## Scope and capability matrix
+
+| Domain | Implemented functionality | Boundary |
+| --- | --- | --- |
+| Experiment orchestration | Explicit run command and static configuration catalog | No autonomous planner |
+| Task execution | Deterministic keyword classifier | Not an LLM agent |
+| Evaluation | Paired exact-match accuracy, per-class results, changed predictions | Public synthetic dataset |
+| Statistical analysis | Paired bootstrap percentile interval | Not independent validation |
+| Resource evidence | Token membership-check proxy | Not latency, energy or billing |
+| Policy | Four fixed acceptance checks | Not a general AI safety evaluation |
+| Provenance | Source SHA-256, fixture SHA-256, UUID, UTC timestamp | No signed provenance |
+| Data persistence | SQLite, WAL, transactions | Local single-workstation design |
+| Governance | Approve, reject, revoke active selection | No deployment integration |
+| Audit | Hash-linked events and materialized state comparison | No external immutable anchor |
+| User interface | Read-only HTML and JSON | No public web application |
+| Testing | Nine unit/integration cases and configured CI | Check CI for execution status |
+| GraphRAG, vector databases, multi-agent orchestration | Not implemented | No external integration claims |
+| Model training, architecture search, self-modification | Not implemented | No autonomous recursive loop |
+
+## 3. System architecture
+
+### 3.1 High-level system diagram
+
+![System architecture](docs/architecture.svg)
+
+The implemented platform is a modular Python application rather than a distributed microservice network. Modules define responsibility boundaries, but share the same trusted process and filesystem. SQLite is the persistence boundary. The local dashboard has no mutation endpoint; the CLI is the explicit operator interface.
+
+### 3.2 Logical planes
+
+| Plane | Components | Ownership |
+| --- | --- | --- |
+| Control | CLI, explicit operator decisions | User initiating research commands |
+| Task | Catalog, static dataset, classifier | Version-controlled source |
+| Evaluation | Paired evaluator, metrics, policy | Fixed Python logic |
+| Evidence | Registry, database, audit chain | Transactional storage |
+| Presentation | HTML dashboard, JSON API | Read-only views |
+
+### 3.3 Dependency and module architecture
+
+![Module map](docs/visuals/02-module-map.svg)
+
+The CLI imports the registry and dashboard. The registry calls the evaluation functions. Evaluation invokes the classifier and dataset catalog. The dashboard queries the registry snapshot. The classifier does not invoke the registry, mutate source code, access network services or launch subprocesses.
+
+The architecture deliberately uses a small local implementation. It has no Kafka, Kubernetes, Temporal, LangGraph, distributed workers, cloud secrets or external model providers. The diagrams describe what the code actually does.
+
+### 3.4 Nonfunctional design targets
+
+| Concern | Current mechanism | Limitation |
+| --- | --- | --- |
+| Consistency | Transactional state changes and snapshot reads | Single SQLite database |
+| Determinism | Fixed inputs, variant names and random seed | Runtime/version changes can affect reproducibility |
+| Recoverability | WAL, database backups, audit replay | No high-availability cluster |
+| Observability | Stored evidence, dashboard and JSON | No tracing/metrics backend |
+| Extensibility | Modular Python source | Changes require normal developer review |
+| Security | Local OS trust, restrictive file creation, loopback HTTP | No remote authentication |
+| Capacity | 20 examples per experiment; latest 500 records in snapshot | No load-tested throughput claim |
+
+## 4. Component deep dive
+
+### 4.1 Operator interface — [__main__.py](recursiveai/__main__.py)
+
+The command-line entrypoint uses argparse to enforce known commands and variant values. It creates the local registry, dispatches to methods, emits JSON and returns an exit status. The process sets umask 077 for newly created files. Existing filesystem permissions are not automatically repaired.
+
+### 4.2 Task catalog — [catalog.py](recursiveai/catalog.py)
+
+The dataset contains five synthetic tickets for each of billing, access, delivery and other. Every variant receives the same ticket text. Three configurations are explicitly enumerated:
+
+| Variant | Behavior |
+| --- | --- |
+| baseline | Case-sensitive whitespace tokenization; fixed keyword dictionaries |
+| normalized | Lowercase word tokenization; same dictionary |
+| expanded | Lowercase word tokenization; predefined additional synonyms |
+
+The classifier scores keyword membership by class, returns the highest-scoring label and defaults to other if all scores are zero. Ties are deterministic given dictionary insertion order. The operation proxy is token count multiplied by the number of keyword-bearing classes.
+
+### 4.3 Evaluator — [evaluation.py](recursiveai/evaluation.py)
+
+The evaluator executes the baseline and chosen variant for each example, aggregates per-class counts, reports paired differences and computes a deterministic bootstrap interval. The source digest identifies the exact bytes of catalog.py and evaluation.py; the dataset digest identifies canonical JSON of the fixture.
+
+### 4.4 Policy engine
+
+The policy is version 1 and checks a minimum sample count, minimum positive gain, absence of class-level regression and a bounded operation proxy. A passing policy does not automatically record a decision. The operator must explicitly approve.
+
+### 4.5 Experiment registry — [registry.py](recursiveai/registry.py)
+
+The registry creates the SQLite schema, opens explicit transactions, writes experimental evidence, records decisions, maintains one active pointer and appends hash-linked events. Review re-evaluates approved candidates against current source and checks policy. Verification reconstructs recorded state from the event log.
+
+### 4.6 Dashboard — [dashboard.py](recursiveai/dashboard.py)
+
+The dashboard is a synchronous standard-library HTTPServer bound to 127.0.0.1. It serves HTML, JSON and a liveness endpoint. It escapes displayed user-controlled strings and sends security headers. It is a local viewer, not a hosted enterprise UI.
+
+## 5. Experiment lifecycle
+
+![Experiment lifecycle](docs/lifecycle.svg)
+
+### 5.1 Execution sequence
+
+```mermaid
+sequenceDiagram
+    actor Operator
+    participant CLI
+    participant Registry
+    participant Evaluator
+    participant Catalog
+    participant DB as SQLite
+    Operator->>CLI: run --variant normalized
+    CLI->>Registry: run(variant)
+    Registry->>Evaluator: evaluate(variant)
+    loop Every fixture example
+        Evaluator->>Catalog: classify baseline
+        Catalog-->>Evaluator: label and operations
+        Evaluator->>Catalog: classify selected variant
+        Catalog-->>Evaluator: label and operations
+    end
+    Evaluator-->>Registry: paired metrics and fingerprints
+    Registry->>Registry: compute fixed policy
+    Registry->>DB: BEGIN IMMEDIATE
+    Registry->>DB: insert evidence and audit event
+    Registry->>DB: COMMIT
+    Registry-->>CLI: experiment record
+    CLI-->>Operator: JSON evidence
+```
+
+### 5.2 State semantics
+
+- **Pending** means an experiment exists with no decision.
+- **Rejected** means the operator recorded rejection; the evidence remains.
+- **Approved** means the operator recorded approval after reproduction and policy checks.
+- **Active** is a separate singleton pointer, not an experiment status.
+- **Rollback** clears the active pointer; it does not erase approval or restore a previous active selection.
+
+No automatic iteration follows approval. Every run is an independent operator command against the same fixed baseline.
+
+## 6. Evaluation system design
+
+![Paired evaluation pipeline](docs/visuals/03-evaluation-flow.svg)
+
+![Metric architecture](docs/metrics.svg)
+
+### 6.1 Metrics
+
+| Metric | Definition |
+| --- | --- |
+| Baseline accuracy | Correct baseline predictions divided by sample count |
+| Candidate accuracy | Correct candidate predictions divided by sample count |
+| Gain | Mean per-example difference in correctness |
+| Changed predictions | Number of examples where predicted labels differ |
+| Improved | Baseline incorrect, candidate correct |
+| Regressed | Baseline correct, candidate incorrect |
+| Per-class accuracy | Correct predictions for a class divided by its sample count |
+| Operations | Token membership-check proxy for baseline and candidate |
+| ci95 | Percentile endpoints from paired bootstrap resampling |
+
+For example i, let b_i and c_i be binary correctness indicators. The reported gain is the mean of c_i minus b_i. Positive gain may coexist with individual regressions; class-level reporting exposes some aggregate masking but does not guarantee that every example improves.
+
+### 6.2 Statistical method
+
+The bootstrap resamples the paired correctness differences with replacement using 2,000 draws and seed 17. It sorts the resulting sample means and selects the 2.5th and 97.5th percentile indices. The interval is reproducible for the same runtime and inputs.
+
+The public fixture is small and authored with knowledge of the static variants. Consequently, the interval is an illustration of the method, not a credible uncertainty estimate for deployment performance. No held-out split or independent dataset service is present.
+
+### 6.3 Policy checks
+
+| Check | Rule |
+| --- | --- |
+| minimum_samples | n >= 20 |
+| positive_gain | gain >= 0.05 |
+| no_class_regression | Candidate accuracy >= baseline for every class |
+| bounded_operations | Candidate operation proxy <= 2 x baseline |
+
+All four checks must pass. The current policy does not use the confidence interval as a condition and is not a general-purpose safety or release policy.
+
+## 7. Evidence storage and data model
+
+![Evidence schema and audit relationship](docs/visuals/04-evidence-model.svg)
+
+```mermaid
+erDiagram
+    EXPERIMENTS ||--o| DECISIONS : reviewed_by
+    EXPERIMENTS o|--o| ACTIVE : selected_by
+    EXPERIMENTS {
+        string id PK
+        string created
+        string evidence
+    }
+    DECISIONS {
+        string experiment PK,FK
+        string decision
+        string reviewer
+        string reason
+        string created
+    }
+    ACTIVE {
+        int singleton PK
+        string experiment FK
+    }
+    AUDIT {
+        int seq PK
+        string previous
+        string payload
+        string hash UK
+    }
+```
+
+### 7.1 Entity contracts
+
+The experiments table stores a UUID, UTC creation time and canonical JSON. The decisions table references an experiment by primary/foreign key, allowing at most one decision per experiment. The active table contains one row and may reference an approved selection or NULL. Audit rows hold sequence number, previous digest, JSON payload and unique event digest.
+
+The audit relationship to experiment IDs is encoded in event payloads, not enforced as a foreign key. The database schema does not prohibit privileged users from changing records; immutability is an application convention with verification support.
+
+### 7.2 Evidence JSON contract
+
+```text
+experiment
+  id: UUID string
+  created: UTC timestamp
+  metrics:
+    variant: baseline | normalized | expanded
+    dataset_sha256: hexadecimal digest
+    source_sha256: hexadecimal digest
+    n: integer
+    baseline_accuracy, candidate_accuracy, gain: number
+    ci95: two numbers
+    changed_predictions, improved, regressed: integers
+    operations: [baseline count, candidate count]
+    per_class:
+      label: {n, baseline, candidate}
+  policy:
+    version: integer
+    pass: boolean
+    checks: map of check name to boolean
+```
+
+Snapshot records additionally contain decision, reviewer and reason (nullable). These are fields and types, not invented experimental outputs.
+
+### 7.3 Audit integrity
+
+![Trust and audit architecture](docs/trust.svg)
+
+Audit event digests use canonical JSON of a sequence number, previous hash and event payload. The genesis value is 64 zero characters. Verification checks the sequence and digest links, replays experiment/review/rollback events and compares reconstructed state with the materialized tables.
+
+The audit log is tamper-evident against inconsistent local edits, not cryptographically signed or externally anchored. An administrator who rewrites the complete database and hash chain may evade detection.
+
+## 8. Human review and governance
+
+![Review decision architecture](docs/visuals/05-review-state.svg)
+
+Approval checks the current source digest, recomputes the stored metrics and evaluates the policy again before recording a decision. A rejection is recorded without requiring a passing policy. A later approved experiment replaces the active pointer. The reviewer name and reason are required strings, not authenticated identity or a digital signature.
+
+```mermaid
+flowchart TD
+    A[Stored experiment] --> B{Operator decision}
+    B -->|Reject| C[Record rejection]
+    B -->|Approve| D{Source and evidence reproduce?}
+    D -->|No| E[Refuse approval]
+    D -->|Yes| F{Fixed policy passes?}
+    F -->|No| E
+    F -->|Yes| G[Record approval and active pointer]
+    G --> H[Explicit rollback clears pointer]
+    C --> I[Preserve evidence and audit]
+    G --> I
+    H --> I
+```
+
+### Governance invariants
+
+An experiment cannot have more than one recorded decision. Approval must be explicit and pass the fixed gate. A rollback cannot succeed without an active selection. Every successful mutation writes a corresponding event in the same transaction. None of these operations invokes a deployment system or modifies the classifier source.
+
+## 9. Transaction and failure handling
+
+![Transaction boundary](docs/visuals/06-transaction-boundary.svg)
+
+SQLite write paths use BEGIN IMMEDIATE and a 10-second busy timeout. Read paths use a transaction for consistent snapshots. Foreign keys are enabled on registry connections. WAL mode permits reader/writer coexistence while SQLite serializes writes. No separate queue or automatic retry worker is present.
+
+| Failure | Handling | Recovery expectation |
+| --- | --- | --- |
+| Invalid variant | CLI or catalog rejects input | Select a known configuration |
+| Missing experiment | Review raises an error | Inspect experiment IDs |
+| Source changes | Approval refused | Run against current source |
+| Policy failure | Approval refused | Preserve and review failed result |
+| Duplicate review | Rejected in write transaction | Inspect existing decision |
+| No active selection | Rollback refused | Inspect snapshot |
+| Exception during write | Transaction rolled back | Retry manually after diagnosing |
+| Audit inconsistency | verify returns false | Investigate and restore trusted backup |
+| Database lock or disk problem | SQLite exception; no partial transaction | Resolve filesystem/locking issue |
+| Lost database | No remote replica | Restore from local backup |
+
+The CLI catches ValueError and OSError for friendly errors; some SQLite exceptions can propagate as tracebacks. The implementation does not promise automatic crash recovery beyond SQLite transaction semantics or service-level availability.
+
+## 10. API and CLI contracts
+
+### 10.1 Command-line interface
+
+All commands accept the global --db option before the command.
+
+| Command | Required arguments | Result |
+| --- | --- | --- |
+| init | none | Database path |
+| run | --variant | New experiment record |
+| list | none | Active pointer and up to 500 recent experiments |
+| review | ID, --decision, --reviewer, --reason | Updated snapshot |
+| rollback | --reviewer, --reason | Updated snapshot |
+| verify | none | JSON valid boolean; exit 0 or 1 |
+| dashboard | optional --port | Local HTTP server |
+
+Examples use a local database called research.db. Reviewer labels should not contain credentials or personal information.
+
+### 10.2 HTTP interface
+
+| Method and path | Purpose | Response |
+| --- | --- | --- |
+| GET / | Human-facing evidence table | text/html |
+| GET /api/experiments | Evidence snapshot | application/json |
+| GET /healthz | Process liveness | application/json |
+| Other GET paths | Unsupported | 404 |
+| Mutation methods | Not implemented | No write action |
+
+The host header must match the allowed local host and port. The server is synchronous and local only. Health does not query the database; it must not be represented as readiness or an end-to-end health guarantee.
+
+## 11. Dashboard design
+
+![Dashboard information architecture](docs/visuals/10-dashboard.svg)
+
+The main view displays experiment identifier, variant, baseline accuracy, candidate accuracy, gain, policy pass, decision and reviewer. It also displays the active experiment identifier. JSON exposes the complete stored metrics in the latest 500 records. Refresh the page to update the view.
+
+The dashboard is deliberately not a control plane for remote experiment execution. It has no external JavaScript, user accounts, background polling or write endpoint. The diagram above describes the interface; it is not a fabricated screenshot.
+
+## 12. Security architecture
+
+### 12.1 Trust model
+
+The local operating-system user, source checkout, Python runtime and filesystem are trusted. The experiment catalog is manually authored and does not receive arbitrary code. Evaluation and evidence storage are in the same process; their separation is a source-code boundary, not an independently isolated evaluator.
+
+| Risk | Existing control | Residual limitation |
+| --- | --- | --- |
+| Unknown variant | Enum validation | Trusted source can still change |
+| Data manipulation | Audit replay | Complete privileged rewrite is possible |
+| Silent evidence drift | Source and dataset fingerprints | Hashes are not signatures |
+| Unauthorized remote access | Loopback binding and Host validation | Local users remain trusted |
+| HTML injection | HTML escaping and restrictive CSP | No formal penetration testing |
+| Accidental approval | Explicit CLI and policy gate | Reviewer label is not authenticated |
+| Secret leakage | No required keys or provider calls | Operator reasons may contain sensitive text |
+| Public benchmark overfitting | Explicit limitations in documentation | Fixture is not protected |
+
+The HTTP responses use Cache-Control no-store, X-Content-Type-Options nosniff and a restrictive Content-Security-Policy. No secret manager or cloud credentials are required. Keep the repository and database separate from sensitive or proprietary research.
+
+See [SECURITY.md](SECURITY.md) for responsible vulnerability reporting.
+
+## 13. Deployment and operations
+
+![Local deployment topology](docs/visuals/07-deployment.svg)
+
+### 13.1 Runtime deployment
+
+Python 3.11+ and the standard library are enough to run directly from a checkout. The Dockerfile packages the local CLI using a non-root UID of 10001 and a data directory at /data. The dashboard is best run directly on the trusted workstation because it binds only to loopback.
 
 ```bash
+docker build -t recursiveai-os .
+docker volume create recursiveai-data
+docker run --rm -v recursiveai-data:/data recursiveai-os init
+docker run --rm -v recursiveai-data:/data recursiveai-os run --variant normalized
+docker run --rm -v recursiveai-data:/data recursiveai-os verify
+```
+
+Ensure the mounted volume is writable by UID 10001. Do not publish the dashboard to the public internet.
+
+### 13.2 Operational runbook
+
+Before a run, inspect the source revision and local DB path. After a run, inspect the metrics, policy and provenance in JSON. Record decisions only after human review. After unexpected changes, execute verify and inspect the audit mismatch. Back up the database through SQLite's backup API or stop writers and create a consistent copy; copying only the main database during active WAL writes can lose recent data. Restore into a separate local path and verify before replacing the original.
+
+### 13.3 Scalability and reliability boundary
+
+The application is synchronous and intentionally small. It has no scheduler, worker pool, distributed consensus, partitioning, service discovery, queues, service-level objectives or production load-test results. The 500-row snapshot limit protects the view from unbounded record lists but is not pagination; audit verification reads the full history. Storage grows with experiment and audit records. This is not a multi-tenant production platform.
+
+## 14. Testing and scientific validity
+
+![Verification architecture](docs/visuals/08-verification.svg)
+
+Nine test cases cover unknown variants, reproducibility, policy pass/fail, bootstrap behavior, approval and rollback, rejection and duplicate review, audit tampering, evidence tampering and HTML escaping. GitHub Actions configures Python 3.11 and 3.12 jobs with unit tests, compile checks and a CLI smoke sequence.
+
+```bash
+python -m unittest discover -s tests -v
+python -m compileall -q recursiveai
+```
+
+Check [GitHub Actions](https://github.com/suhasagg/RecursiveAI-OS/actions) for actual test results. The existence of a CI workflow or test suite does not establish a green build. No coverage percentage or performance benchmark is claimed.
+
+### Research reporting requirements
+
+A defensible report should identify the source revision, dataset fingerprint, sample size, task and variant, baseline and candidate outcomes, paired uncertainty, resource proxy, reviewer decision and the known limitations. Never infer generalization or recursive improvement from this public fixture. Results should be produced by execution rather than invented for a README.
+
+Further detail: [Research methodology](docs/RESEARCH.md) and [System design](docs/SYSTEM_DESIGN.md).
+
+## 15. Quick start
+
+```bash
+git clone https://github.com/suhasagg/RecursiveAI-OS.git
+cd RecursiveAI-OS
 python -m unittest discover -s tests -v
 python -m recursiveai --db research.db init
 python -m recursiveai --db research.db run --variant normalized
 python -m recursiveai --db research.db list
-# Copy the experiment ID from the output and review the evidence.
-python -m recursiveai --db research.db review EXPERIMENT_ID --decision approve --reviewer local-reviewer --reason "Reviewed synthetic results"
 python -m recursiveai --db research.db verify
 python -m recursiveai --db research.db dashboard --port 8765
 ```
 
-Visit http://127.0.0.1:8765 for the read-only dashboard. Use a separate trusted terminal for approval. Do not expose the dashboard or database to untrusted users.
+Open http://127.0.0.1:8765. To record a decision, use a separate terminal and substitute a real experiment ID obtained from the run or list output:
 
-## Implemented capabilities
-
-| Component | Implementation |
-|---|---|
-| Research catalog | Immutable, predefined task-specific classifier variants |
-| Baseline | Fixed keyword classifier with deterministic tie-breaking |
-| Experiment execution | Explicit operator invocation; paired baseline/candidate evaluation |
-| Evaluation | Exact match, per-class accuracy, disagreement, dataset checksum, operation count |
-| Statistical reporting | Paired bootstrap confidence interval, fixed random seed |
-| Policy | Fixed quality and regression thresholds; no candidate edits to evaluation |
-| Registry | SQLite transactional storage, append-only hash-linked audit records |
-| Human review | Explicit approve/reject, evidence gate, reviewer and justification |
-| Rollback | Explicitly revoke the active selection, preserving history |
-| Research memory | Relational evidence graph: experiment → configuration, dataset, metrics, decision |
-| Visualization | Local dashboard, JSON endpoint, architecture and lifecycle SVG graphics |
-| Reproducibility | Offline deterministic task suite, unit tests, documented assumptions |
-
-Not implemented: LLM provider adapters, GraphRAG/vector database, distributed execution, learned proposer, automatic architecture search, model-harness co-training, or production multi-tenant infrastructure. No external benchmark claims are made.
-
-## System design
-
-![Experiment flow](docs/lifecycle.svg)
-
-The system consists of five trust zones: operator, static experiment catalog, evaluation engine, transactional evidence store, and read-only dashboard. The operator supplies a catalog identifier, not executable code. The evaluator loads a fixed synthetic dataset and evaluates both the baseline and selected variant. The registry writes the resulting evidence and the audit event in one transaction. The review path rechecks the immutable result against the same policy. Approved selections are recorded for analysis; they are not deployed to any external agent.
-
-### Component contracts
-
-- **Catalog / task adapter:** accepts only enumerated configuration names; returns one of billing, access, delivery, or other. Classifier source and fixtures live in version-controlled Python files.
-- **Evaluator:** pairs baseline and candidate on identical examples; reports accuracy, counts, per-class accuracy, changed outcomes, deterministic bootstrap interval and a proxy for compute effort (token checks, not dollars).
-- **Policy:** requires a minimum sample count, positive aggregate gain, no per-class regression and bounded operation-count increase. A pass is necessary, not sufficient, for approval.
-- **Registry:** writes a unique experiment ID and immutable evidence snapshot; records timestamps and canonical JSON hashes. SQLite transactions serialize writers.
-- **Review:** approved/rejected state is derived from decision records; a single active selection is recorded. Rollback clears that pointer without deleting experimental evidence.
-- **Dashboard:** read-only local HTTP endpoint; escapes rendered fields; never accepts a mutation request.
-
-![Data and trust boundaries](docs/trust.svg)
-
-### Storage model
-
-Experiments contain a UUID, timestamp, variant, dataset digest, source digest, metrics JSON and policy result. Decisions reference experiment IDs. The singleton active pointer records which experiment was explicitly accepted. Audit events contain a monotonically increasing sequence, prior digest, canonical payload and event digest. The audit chain provides local tamper evidence, not protection against an administrator rewriting the entire database; external signed checkpoints are a future hardening step.
-
-### Experiment protocol
-
-1. Inspect the catalog and task scope.
-2. Execute one explicitly selected variant against the fixed baseline.
-3. Review paired evidence and uncertainty, not only mean accuracy.
-4. Record an operator decision. Approval requires the fixed policy to pass.
-5. Inspect the selected record or revoke it through the CLI.
-6. Keep all results, including failures; do not interpret repeated use of this public fixture as a held-out generalization test.
-
-The synthetic suite is public and deliberately small. It is an integration fixture, not a statistically representative test distribution. The bootstrap interval illustrates a reporting technique; it does not cure data leakage or selection bias. A genuine RSI study would require independently controlled experiments, protected tasks, matched resources and review; this project does not attempt to create such a system.
-
-## Repository layout
-
-```text
-recursiveai/
-  __main__.py       CLI
-  catalog.py        fixed task and variants
-  evaluation.py     paired metrics and review policy
-  registry.py       transactional evidence and audit chain
-  dashboard.py      read-only local HTTP interface
-tests/
-  test_core.py      unit and integration checks
-docs/
-  architecture.svg  component boundaries
-  lifecycle.svg     experiment state flow
-  trust.svg         storage and trust boundaries
-  SYSTEM_DESIGN.md  failure modes, interfaces, deployment
-  RESEARCH.md       measurement protocol and limitations
-Dockerfile          non-root local runtime
-.github/workflows/ci.yml  automated tests
+```bash
+python -m recursiveai --db research.db review EXPERIMENT_ID --decision approve --reviewer local-reviewer --reason "Reviewed synthetic result"
+python -m recursiveai --db research.db rollback --reviewer local-reviewer --reason "Revoke selection"
+python -m recursiveai --db research.db verify
 ```
 
-## Operations and security
+An approval may be refused if the source or evidence changed or if the policy fails. No deployment occurs.
 
-Use a local filesystem with restrictive permissions; the CLI is an operator interface, not an identity provider. Do not confuse the reviewer label with authenticated identity. SQLite is appropriate for a single-workstation research environment. Multi-tenant use requires external identity, authorization, independent evaluation custody, signed logs, network isolation and a separate security review. Back up the database via SQLite's backup API or while writers are stopped, and run the audit verification on restored copies.
+## Technology stack
 
-No secrets, private datasets, external tool access, subprocess execution or network model calls are required. Candidates cannot modify the evaluator, policy, registry or application code. No automatic loop or model deployment is provided.
+| Layer | Technology |
+| --- | --- |
+| Runtime | Python 3.11+ |
+| CLI | argparse |
+| Classification | Python regex, dictionaries and sets |
+| Metrics | collections.Counter, random |
+| Serialization and fingerprinting | json, hashlib SHA-256 |
+| Persistence | sqlite3 with WAL |
+| Identifiers | UUID |
+| Dashboard | http.server, HTML and CSS |
+| Tests | unittest, tempfile |
+| Build | setuptools, pyproject.toml |
+| Packaging | Docker, non-root runtime |
+| CI | GitHub Actions |
+| Documentation | Markdown, SVG and Mermaid |
 
-See [system design](docs/SYSTEM_DESIGN.md) and [research methodology](docs/RESEARCH.md) for further details.
+## 17. Repository structure
 
-## Validation
+```text
+RecursiveAI-OS/
+├── README.md
+├── SECURITY.md
+├── Dockerfile
+├── pyproject.toml
+├── .github/workflows/ci.yml
+├── recursiveai/
+│   ├── __init__.py
+│   ├── __main__.py
+│   ├── catalog.py
+│   ├── evaluation.py
+│   ├── registry.py
+│   └── dashboard.py
+├── tests/test_core.py
+└── docs/
+    ├── SYSTEM_DESIGN.md
+    ├── RESEARCH.md
+    ├── architecture.svg
+    ├── lifecycle.svg
+    ├── metrics.svg
+    ├── trust.svg
+    └── visuals/
+        ├── 01-platform-map.svg
+        ├── 02-module-map.svg
+        ├── 03-evaluation-flow.svg
+        ├── 04-evidence-model.svg
+        ├── 05-review-state.svg
+        ├── 06-transaction-boundary.svg
+        ├── 07-deployment.svg
+        ├── 08-verification.svg
+        ├── 09-research-boundary.svg
+        └── 10-dashboard.svg
+```
 
-Run the tests using the command above. CI is configured to run on Python 3.11 and 3.12. Results in this repository are generated by actual commands; no fabricated benchmark scores or vendor endorsements are included. This is a production-oriented research reference, not a certified production service.
+## 18. Architecture gallery
+
+All graphics are repository-local SVG files, designed to be readable on GitHub without a separate diagram rendering service.
+
+| Graphic | Architectural perspective |
+| --- | --- |
+| [Platform map](docs/visuals/01-platform-map.svg) | Control and evidence planes |
+| [Module map](docs/visuals/02-module-map.svg) | Actual source dependencies |
+| [Evaluation pipeline](docs/visuals/03-evaluation-flow.svg) | Paired inputs and metrics |
+| [Evidence model](docs/visuals/04-evidence-model.svg) | Relational entities and audit replay |
+| [Review architecture](docs/visuals/05-review-state.svg) | Approval, rejection and rollback |
+| [Transaction boundary](docs/visuals/06-transaction-boundary.svg) | Atomic persistence and errors |
+| [Deployment topology](docs/visuals/07-deployment.svg) | Single workstation deployment |
+| [Verification](docs/visuals/08-verification.svg) | Tests and CI checks |
+| [Research boundaries](docs/visuals/09-research-boundary.svg) | Implemented vs unproven capability |
+| [Dashboard](docs/visuals/10-dashboard.svg) | Read-only interface |
+| [Original architecture](docs/architecture.svg) | Component overview |
+| [Original lifecycle](docs/lifecycle.svg) | Experiment workflow |
+| [Original metrics](docs/metrics.svg) | Evidence metrics |
+| [Original trust](docs/trust.svg) | Storage and audit |
+
+## 19. Limitations and responsible interpretation
+
+RecursiveAI OS is a research-themed local reference implementation. It does not have an AI researcher, meta-agent, model provider, learned optimization policy, autonomous feedback cycle, GraphRAG system or self-modifying code. It does not claim genuine recursive self-improvement. For more context on research limitations, read [RESEARCH.md](docs/RESEARCH.md).
+
+Potential engineering hardening includes clearer database migration tooling, authenticated reviewer identities, externally anchored audit checkpoints, improved error handling, backup tooling, dashboard pagination and test coverage. Such changes would require separate implementation and validation. They are not current capabilities.
+
+The platform's central contribution is a transparent and reproducible record of bounded experiments, with explicit human decisions and an audit history that can be independently inspected.
+
+---
+
+**RecursiveAI OS | Research evidence, reproducibility and human governance.**
+
